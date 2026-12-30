@@ -8,6 +8,11 @@ import matplotlib.pyplot as plt
 import pyperclip
 from PIL import Image, ImageDraw, ImageFont
 
+WINDOW_SIZE = 500
+SEAL_FONT_SIZE = 460
+NORMAL_FONT_SIZE = 400
+OFFSET_Y = -40
+
 
 class FontShow:
     def __init__(self):
@@ -23,18 +28,23 @@ class FontShow:
                 self.entries.setdefault(c, []).append(entry)
         random.shuffle(self.chars)
 
-        self.normal_font = ImageFont.truetype('FZXKTK.TTF', 400)
+        self.normal_font = ImageFont.truetype('FZXKTK.TTF', NORMAL_FONT_SIZE)
 
         if len(sys.argv) > 1 and 'oracle' in sys.argv[1]:
-            self.seal_font = ImageFont.truetype('FZJIAGW.TTF', 460)
+            self.seal_font = ImageFont.truetype('FZJIAGW.TTF', SEAL_FONT_SIZE)
         else:
-            self.seal_font = ImageFont.truetype('FZXZTK.TTF', 460)
+            self.seal_font = ImageFont.truetype('FZXZTK.TTF', SEAL_FONT_SIZE)
 
-        self.fig, ax = plt.subplots(figsize=(200, 200), dpi=1)
+        self.fig, ax = plt.subplots(figsize=(WINDOW_SIZE, WINDOW_SIZE), dpi=1)
         self.im = ax.imshow(self.get_img())
 
         self.fig.canvas.manager.set_window_title('Seal')
         self.fig.canvas.manager.toolbar.pack_forget()
+        window = self.fig.canvas.manager.window
+        size = round(WINDOW_SIZE * window.winfo_fpixels('1i') / 96)
+        x = (window.winfo_screenwidth() - size) // 2
+        y = (window.winfo_screenheight() - size) // 2
+        window.geometry(f'+{x}+{y}')
         self.fig.canvas.mpl_connect('key_press_event', self.on_key)
         self.fig.canvas.mpl_connect('button_press_event', self.on_mouse)
         self.fig.canvas.mpl_connect('scroll_event', self.on_scroll)
@@ -47,7 +57,7 @@ class FontShow:
         return self.chars[self.index][self.face - 1 if self.face else 0]
 
     def get_img(self):
-        img_size = (500, 500)
+        img_size = (WINDOW_SIZE, WINDOW_SIZE)
         image = Image.new('RGB', img_size, color='white')
         draw = ImageDraw.Draw(image)
 
@@ -58,7 +68,7 @@ class FontShow:
         text_width = bbox[2] - bbox[0]
         text_height = bbox[3] - bbox[1]
 
-        position = ((img_size[0] - text_width) // 2, (img_size[1] - text_height) // 2 - 40)
+        position = ((img_size[0] - text_width) // 2, (img_size[1] - text_height) // 2 + OFFSET_Y)
         draw.text(position, char, font=font, fill='black')
         return image
 
