@@ -10,6 +10,8 @@ import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.view.GestureDetector;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.widget.ImageView;
 import android.widget.Toast;
@@ -23,19 +25,20 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
 
 public class MainActivity extends AppCompatActivity {
 
     private final ArrayList<String> chars = new ArrayList<>();
+    private final HashMap<Character, List<String>> entries = new HashMap<>();
     private int index = 0;
-    private boolean seal = true;
+    private int face = 0;
 
-    private Typeface gbkSealFont;
     private Typeface sealFont;
     private Typeface normalFont;
-
-    private String noGbk = "";
 
     private ImageView imageView;
     private GestureDetector gestureDetector;
@@ -49,15 +52,43 @@ public class MainActivity extends AppCompatActivity {
 
         clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
 
-        gbkSealFont = Typeface.createFromAsset(getAssets(), "FZXZTK.TTF");
-        sealFont = Typeface.createFromAsset(getAssets(), "FZXZTFW.TTF");
         normalFont = Typeface.createFromAsset(getAssets(), "FZXKTK.TTF");
 
+        gestureDetector = new GestureDetector(this, new GestureListener());
+
+        load(false);
+    }
+
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        menu.add(0, 0, 0, R.string.seal);
+        menu.add(0, 1, 1, R.string.oracle);
+        return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        load(item.getItemId() == 1);
+        return true;
+    }
+
+    private void load(boolean oracle) {
+        sealFont = Typeface.createFromAsset(getAssets(), oracle ? "FZJIAGW.TTF" : "FZXZTK.TTF");
+
+        chars.clear();
+        entries.clear();
+        index = 0;
+        face = 0;
+
         try {
-            InputStream is = getAssets().open("simp.txt");
+            InputStream is = getAssets().open(oracle ? "oracle.txt" : "seal.txt");
             BufferedReader reader = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8));
-            for (char c : reader.readLine().toCharArray()) {
-                chars.add(String.valueOf(c));
+            String entry;
+            while ((entry = reader.readLine()) != null) {
+                chars.add(entry);
+                for (char c : entry.toCharArray()) {
+                    entries.computeIfAbsent(c, k -> new ArrayList<>()).add(entry);
+                }
             }
             Collections.shuffle(chars);
             reader.close();
@@ -65,22 +96,16 @@ public class MainActivity extends AppCompatActivity {
             e.printStackTrace();
         }
 
-        try {
-            InputStream is = getAssets().open("no_gbk.txt");
-            BufferedReader reader = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8));
-            noGbk = reader.readLine();
-            reader.close();
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
-
-        gestureDetector = new GestureDetector(this, new GestureListener());
-
         show();
     }
 
+    private String getChar() {
+        String entry = chars.get(index);
+        return String.valueOf(entry.charAt(face == 0 ? 0 : face - 1));
+    }
+
     private void show() {
-        String text = chars.get(index);
+        String text = getChar();
 
         Bitmap bitmap = Bitmap.createBitmap(500, 500, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
@@ -88,16 +113,8 @@ public class MainActivity extends AppCompatActivity {
 
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         paint.setColor(Color.BLACK);
-        paint.setTextSize(seal ? 350 : 300);
-
-        if (seal) {
-            if (noGbk.contains(text))
-                paint.setTypeface(sealFont);
-            else
-                paint.setTypeface(gbkSealFont);
-        } else {
-            paint.setTypeface(normalFont);
-        }
+        paint.setTextSize(face == 0 ? 350 : 300);
+        paint.setTypeface(face == 0 ? sealFont : normalFont);
 
         float textWidth = paint.measureText(text);
         Paint.FontMetrics fm = paint.getFontMetrics();
@@ -111,6 +128,11 @@ public class MainActivity extends AppCompatActivity {
         imageView.setImageBitmap(bitmap);
     }
 
+    private void switchFace(int step) {
+        int count = chars.get(index).length() + 1;
+        face = (face + step + count) % count;
+    }
+
     private void slide(boolean left) {
         if (left) {
             index--;
@@ -119,7 +141,7 @@ public class MainActivity extends AppCompatActivity {
             index++;
             if (index >= chars.size()) index = 0;
         }
-        seal = true;
+        face = 0;
     }
 
     @Override
@@ -131,14 +153,14 @@ public class MainActivity extends AppCompatActivity {
     private class GestureListener extends GestureDetector.SimpleOnGestureListener {
         @Override
         public boolean onSingleTapConfirmed(MotionEvent e) {
-            seal = !seal;
+            switchFace(1);
             show();
             return true;
         }
 
         @Override
         public void onLongPress(MotionEvent e) {
-            String text = chars.get(index);
+            String text = getChar();
             ClipData clip = ClipData.newPlainText("char", text);
             clipboard.setPrimaryClip(clip);
             Toast.makeText(MainActivity.this, text, Toast.LENGTH_SHORT).show();
@@ -150,18 +172,19 @@ public class MainActivity extends AppCompatActivity {
             if (clipboard.hasPrimaryClip()) {
                 ClipData clip = clipboard.getPrimaryClip();
                 if (clip != null && clip.getItemCount() > 0) {
-                    String text = clip.getItemAt(0).getText().toString();
+                    String text = clip.getItemAt(0).coerceToText(MainActivity.this).toString();
                     int i = 1;
                     for (char c : text.toCharArray()) {
                         if (c > 127) {
                             pasted += c;
-                            chars.add(index + i, String.valueOf(c));
-                            i++;
+                            List<String> found = entries.getOrDefault(c, Arrays.asList(String.valueOf(c)));
+                            chars.addAll(index + i, found);
+                            i += found.size();
                         }
                     }
                     if (i > 1) {
                         index++;
-                        seal = true;
+                        face = 0;
                         show();
                     }
                 }
@@ -172,7 +195,11 @@ public class MainActivity extends AppCompatActivity {
 
         @Override
         public boolean onFling(MotionEvent e1, MotionEvent e2, float velocityX, float velocityY) {
-            slide(velocityX > 0);
+            if (Math.abs(velocityY) > Math.abs(velocityX)) {
+                switchFace(velocityY > 0 ? 1 : -1);
+            } else {
+                slide(velocityX > 0);
+            }
             show();
             return true;
         }

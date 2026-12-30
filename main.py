@@ -43,16 +43,16 @@ class FontShow:
 
         plt.show()
 
+    def get_char(self):
+        return self.chars[self.index][self.face - 1 if self.face else 0]
+
     def get_img(self):
         img_size = (500, 500)
         image = Image.new('RGB', img_size, color='white')
         draw = ImageDraw.Draw(image)
 
-        entry = self.chars[self.index]
-        if self.face:
-            font, char = self.normal_font, entry[self.face - 1]
-        else:
-            font, char = self.seal_font, entry[0]
+        char = self.get_char()
+        font = self.normal_font if self.face else self.seal_font
         bbox = draw.textbbox((0, 0), char, font=font)
 
         text_width = bbox[2] - bbox[0]
@@ -99,7 +99,7 @@ class FontShow:
         elif event.key == 'down':
             self.switch(1)
         elif event.key == 'c' or event.key == 'ctrl+c':
-            pyperclip.copy(self.chars[self.index][self.face - 1 if self.face else 0])
+            pyperclip.copy(self.get_char())
         elif event.key == 'v' or event.key == 'ctrl+v':
             self.get_clip()
         else:
@@ -111,7 +111,7 @@ class FontShow:
         if event.button == 1:
             self.switch(1)
         elif event.button == 2:
-            pyperclip.copy(self.chars[self.index][self.face - 1 if self.face else 0])
+            pyperclip.copy(self.get_char())
         elif event.button == 3:
             self.switch(-1)
 

@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Small Seal</string>
+    <string name="seal">小篆</string>
+    <string name="oracle">甲骨文</string>
 </resources>
